@@ -13,10 +13,16 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+      packages: write
+
     steps:
     - uses: actions/checkout@v4
+
     - name: Build Docker image
-      run: docker build . --file Dockerfile --tag official-website-generator:latest
+      run: |
+        docker build . --file Dockerfile --tag official-website-generator:latest --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
 
     - name: Save Docker image to tar file
       run: docker save official-website-generator:latest -o official-website-generator.tar
@@ -26,3 +32,18 @@ jobs:
       with:
         name: docker-image
         path: official-website-generator.tar
+
+    - name: Log in to GHCR
+      if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+      uses: docker/login-action@v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Push Docker image to GHCR
+      if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+      run: |
+        IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/official-website-generator:latest"
+        docker tag official-website-generator:latest "$IMAGE_NAME"
+        docker push "$IMAGE_NAME"
